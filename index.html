@@ -85,8 +85,14 @@ select{height:44px;border-radius:10px;border:1px solid var(--line);background:va
 .knob output{font:700 14px "Roboto Mono",monospace;color:var(--ink);min-width:52px;text-align:center;white-space:nowrap}
 .knob .ib{width:40px;height:40px;font-size:18px}
 .foot{font-size:13px;color:var(--mute);padding:20px 0 0}
+.live{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:99px;background:var(--pickbg);color:var(--pick);font:700 16px "Roboto Mono",monospace;white-space:nowrap}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--pick);animation:pulse 1s infinite}
+.live[hidden]{display:none}
+@keyframes pulse{50%{opacity:.25}}
+.prog{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:10px}.prog i{display:block;height:100%;width:0;background:var(--pick)}
+.prog[hidden]{display:none}
 @media(max-width:600px){.ln{font-size:18px}.ln.on{font-size:21px}.time{min-width:0}}
-@media(prefers-reduced-motion:reduce){.ln{transition:none}}
+@media(prefers-reduced-motion:reduce){.ln{transition:none}.live::before{animation:none}}
 </style>
 </head>
 <body>
@@ -108,11 +114,25 @@ select{height:44px;border-radius:10px;border:1px solid var(--line);background:va
 
   <section class="panel" id="panel" hidden>
     <div class="tabs" role="group" aria-label="Chord source">
-      <button type="button" data-m="sheet" aria-pressed="true">Paste chord sheet</button>
+      <button type="button" data-m="auto" aria-pressed="true">Detect from audio</button>
+      <button type="button" data-m="sheet" aria-pressed="false">Paste chord sheet</button>
       <button type="button" data-m="generic" aria-pressed="false">Generic progression</button>
       <button type="button" data-m="none" aria-pressed="false">No chords</button>
     </div>
-    <div id="pSheet">
+    <div id="pAuto">
+      <div class="row">
+        <label class="btn primary"><input type="file" id="audioIn2" accept="audio/*" hidden>Choose song audio file</label>
+        <button class="btn" type="button" id="micBtn">Listen with microphone</button>
+        <button class="btn" type="button" id="tabBtn">Capture a browser tab</button>
+        <button class="btn" type="button" id="clearAuto">Clear detected</button>
+      </div>
+      <div class="prog" id="prog" hidden><i></i></div>
+      <p class="hint"><b>Most accurate:</b> choose the song's audio file (MP3, M4A, WAV). The app plays it, keeps the lyrics in time with it and works out the chords.<br>
+      <b>Song playing elsewhere:</b> play it out loud from another device or speaker, tap <i>Listen</i>, and press play here when the song starts. Chords are written onto the lines as they're heard and saved for next time.<br>
+      <b>On a computer:</b> <i>Capture a browser tab</i> listens to a YouTube or Spotify Web tab directly; pick the tab and turn on "Share tab audio".<br>
+      Detection finds major and minor chords (a 7th or sus chord shows as its basic chord) and works best on clear guitar or piano songs; busy mixes will have some mistakes.</p>
+    </div>
+    <div id="pSheet" hidden>
       <textarea id="sheetIn" spellcheck="false" aria-label="Chord sheet" placeholder="G            D&#10;Words of the first line&#10;Em           C&#10;Words of the next line&#10;&#10;or ChordPro: [G]Words of the [D]first line"></textarea>
       <div class="row"><button class="btn primary" type="button" id="applySheet">Line up chords</button><a class="btn" id="ugLink" target="_blank" rel="noopener">Find chords online</a></div>
       <p class="hint">Copy a chord sheet from any chords site (chords above lyrics, or [G]inline ChordPro) and paste it here. Section labels and tabs are ignored; each sheet line is matched to the closest synced lyric line, repeats included.</p>
@@ -125,7 +145,7 @@ select{height:44px;border-radius:10px;border:1px solid var(--line);background:va
   </section>
 
   <section id="sheet" aria-live="off"></section>
-  <p class="foot">Lyrics and timings come from <a href="https://lrclib.net" target="_blank" rel="noopener" style="color:inherit">LRCLIB</a>, a free community database. No free service offers chords, so they come from the sheet you paste. Play the song in another app and press play here at the same moment, tap any line to jump to it, or load the audio file for exact sync.</p>
+  <p class="foot">Lyrics and timings come from <a href="https://lrclib.net" target="_blank" rel="noopener" style="color:inherit">LRCLIB</a>, a free community database. No free service offers chord charts, so chords are worked out from the song's audio, or taken from a chord sheet you paste. Play the song in another app and press play here at the same moment, tap any line to jump to it, or load the audio file for exact sync.</p>
 </main>
 
 <div class="dock"><div class="wrap">
@@ -138,7 +158,7 @@ select{height:44px;border-radius:10px;border:1px solid var(--line);background:va
     </div>
     <div class="knob"><span>Timing</span><button class="ib" type="button" id="offDn" aria-label="Lyrics later">−</button><output id="offOut">0.0s</output><button class="ib" type="button" id="offUp" aria-label="Lyrics earlier">+</button></div>
     <div class="knob"><span>Transpose</span><button class="ib" type="button" id="trDn" aria-label="Transpose down">−</button><output id="trOut">0</output><button class="ib" type="button" id="trUp" aria-label="Transpose up">+</button></div>
-    <label class="btn" title="Sync to a local audio file of this song"><input type="file" id="audioIn" accept="audio/*" hidden>Audio file</label>
+    <span class="live" id="live" hidden aria-live="polite"></span><label class="btn" title="Play this song's audio file, synced, with chords detected"><input type="file" id="audioIn" accept="audio/*" hidden>Audio file</label>
   </div>
 </div></div>
 
@@ -151,7 +171,8 @@ const fmt = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ':' + St
 const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
 
 const st = { id:null, dur:0, lines:[], synced:false, mode:'none', sheetText:'', key:'G', tr:0, off:0,
-  playing:false, base:0, startAt:0, active:-1, holdScroll:0, audio:null, dragging:false };
+  playing:false, base:0, startAt:0, active:-1, holdScroll:0, audio:null, dragging:false, segs:[], keyName:'' };
+const save = () => { if (st.id != null) store.set('sa:' + st.id, {mode: st.mode, sheet: st.sheetText, key: st.key, tr: st.tr, off: st.off, segs: st.segs.map(g => [+g.s.toFixed(2), +g.e.toFixed(2), g.c]), keyName: st.keyName}); };
 
 /* ---------- chords ---------- */
 const NOTES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
@@ -231,14 +252,226 @@ function applyGeneric(){
 function setChords(mode, quiet){
   st.mode = mode;
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode));
-  $('#pSheet').hidden = mode !== 'sheet'; $('#pGeneric').hidden = mode !== 'generic';
+  $('#pSheet').hidden = mode !== 'sheet'; $('#pGeneric').hidden = mode !== 'generic'; $('#pAuto').hidden = mode !== 'auto';
   let msg = '';
   if (mode === 'sheet' && st.sheetText.trim()){ const r = alignSheet(); msg = r.parsed ? `Chords matched to ${r.hit} of ${r.total} lyric lines.` : 'No chords found in that text. Check it has chord names like G, Am, D/F#.'; }
+  else if (mode === 'auto'){ st.lines.forEach(l => l.chs = []); if (st.segs.length){ const n = applySegs(); msg = `Chords detected from audio on ${n} lines${st.keyName ? '. The song sounds like it is in ' + st.keyName : ''}.`; } else msg = 'No chords detected yet for this song. Use one of the options above.'; }
   else if (mode === 'generic'){ applyGeneric(); msg = `Generic I–V–vi–IV in ${st.key}. Not the song's real chords.`; }
   else st.lines.forEach(l => l.chs = []);
   if (!quiet) $('#chordMsg').textContent = msg;
-  if (st.id != null) store.set('sa:' + st.id, {mode, sheet: st.sheetText, key: st.key, tr: st.tr, off: st.off});
-  render();
+  save(); render();
+}
+
+/* ---------- chord detection from audio ---------- */
+const CHORDS = [], TPL = [];
+for (let r = 0; r < 12; r++) for (const minor of [0, 1]){
+  CHORDS.push({name: NOTES[r] + (minor ? 'm' : ''), r});
+  const t = new Float32Array(12); t[r] = 1; t[(r + (minor ? 3 : 4)) % 12] = 0.85; t[(r + 7) % 12] = 0.85; TPL.push(t);
+}
+function pearson(a, b){
+  let ma = 0, mb = 0; for (let i = 0; i < 12; i++){ ma += a[i]; mb += b[i]; } ma /= 12; mb /= 12;
+  let n = 0, da = 0, db = 0; for (let i = 0; i < 12; i++){ const x = a[i] - ma, y = b[i] - mb; n += x * y; da += x * x; db += y * y; }
+  return da && db ? n / Math.sqrt(da * db) : 0;
+}
+const KMAJ = [6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88], KMIN = [6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+function keyOf(ch){
+  let best = {s: -2, r: 0, minor: 0};
+  for (let r = 0; r < 12; r++) for (const [prof, minor] of [[KMAJ, 0], [KMIN, 1]]){
+    const rot = new Float32Array(12); for (let i = 0; i < 12; i++) rot[i] = prof[(i - r + 12) % 12];
+    const s = pearson(ch, rot); if (s > best.s) best = {s, r, minor};
+  }
+  const set = new Set(), add = (o, m) => set.add(NOTES[(best.r + o) % 12] + (m ? 'm' : ''));
+  if (!best.minor){ add(0); add(2, 1); add(4, 1); add(5); add(7); add(9, 1); }
+  else { add(0, 1); add(3); add(5, 1); add(7, 1); add(7); add(8); add(10); }
+  return {name: NOTES[best.r] + (best.minor ? ' minor' : ' major'), dia: set, conf: best.s};
+}
+function makeFFT(N){
+  const lv = Math.log2(N), rev = new Uint32Array(N), cos = new Float64Array(N / 2), sin = new Float64Array(N / 2);
+  for (let i = 0; i < N; i++){ let r = 0, x = i; for (let b = 0; b < lv; b++){ r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
+  for (let i = 0; i < N / 2; i++){ cos[i] = Math.cos(2 * Math.PI * i / N); sin[i] = Math.sin(2 * Math.PI * i / N); }
+  return (re, im) => {
+    for (let i = 0; i < N; i++){ const j = rev[i]; if (j > i){ let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let size = 2; size <= N; size <<= 1){
+      const half = size >> 1, step = N / size;
+      for (let i = 0; i < N; i += size) for (let j = 0, k = 0; j < half; j++, k += step){
+        const l = i + j + half, tr = re[l] * cos[k] + im[l] * sin[k], ti = im[l] * cos[k] - re[l] * sin[k];
+        re[l] = re[i + j] - tr; im[l] = im[i + j] - ti; re[i + j] += tr; im[i + j] += ti;
+      }
+    }
+  };
+}
+function makeBinMap(N, sr){
+  const half = N / 2, df = sr / N, pc = new Int8Array(half).fill(-1), w = new Float32Array(half), bass = new Uint8Array(half);
+  let lo = half, hi = 0;
+  for (let k = 1; k < half; k++){
+    const f = k * df; if (f < 62 || f > 2000) continue;
+    const m = 69 + 12 * Math.log2(f / 440), d = Math.abs(m - Math.round(m));
+    pc[k] = ((Math.round(m) % 12) + 12) % 12;
+    w[k] = Math.max(0, 1 - 1.6 * d) / Math.max(1, f * 0.0595 / df) * Math.exp(-0.5 * (Math.log2(f / 150) / 0.8) ** 2);
+    bass[k] = f < 200 ? 1 : 0; lo = Math.min(lo, k); hi = k + 1;
+  }
+  return {pc, w, bass, lo, hi};
+}
+function chromaOf(mag, bm){
+  const c = new Float32Array(12), b = new Float32Array(12); let e = 0;
+  for (let k = bm.lo; k < bm.hi; k++){
+    const p = bm.pc[k]; if (p < 0) continue;
+    const v = mag[k]; e += v * v; const s = Math.sqrt(v) * bm.w[k];
+    c[p] += s; if (bm.bass[k]) b[p] += s;
+  }
+  return {c, b, e};
+}
+function scoreAll(c, b, dia, out){
+  let bs = 0; for (let p = 0; p < 12; p++) bs += b[p];
+  for (let s = 0; s < 24; s++){
+    let v = pearson(c, TPL[s]);
+    if (dia && dia.has(CHORDS[s].name)) v += 0.08;
+    if (bs > 0) v += 0.3 * b[CHORDS[s].r] / bs;
+    out[s] = v;
+  }
+  return out;
+}
+function decodeFrames(fr, hop, t0){
+  const n = fr.length; if (!n) return {segs: [], key: null};
+  const es = fr.map(f => f.e).sort((a, b) => a - b), floor = es[Math.floor(n * 0.5)] * 0.02;
+  const W = 3, sm = fr.map((_, i) => {
+    const c = new Float32Array(12), b = new Float32Array(12);
+    for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) for (let p = 0; p < 12; p++){ c[p] += fr[j].c[p]; b[p] += fr[j].b[p]; }
+    return {c, b};
+  });
+  const tot = new Float32Array(12); sm.forEach(f => { for (let p = 0; p < 12; p++) tot[p] += f.c[p]; });
+  const key = keyOf(tot), S = 25, PEN = 0.9, em = new Float32Array(S);
+  let prev = new Float64Array(S); const back = [];
+  for (let i = 0; i < n; i++){
+    scoreAll(sm[i].c, sm[i].b, key.dia, em); em[24] = fr[i].e < floor ? 1.5 : -0.3;
+    if (!i){ for (let s = 0; s < S; s++) prev[s] = em[s]; continue; }
+    let bi = 0; for (let s = 1; s < S; s++) if (prev[s] > prev[bi]) bi = s;
+    const cur = new Float64Array(S), bk = new Uint8Array(S);
+    for (let s = 0; s < S; s++){ const sw = prev[bi] - PEN; if (prev[s] >= sw){ cur[s] = prev[s] + em[s]; bk[s] = s; } else { cur[s] = sw + em[s]; bk[s] = bi; } }
+    back.push(bk); prev = cur;
+  }
+  let s = 0; for (let k = 1; k < S; k++) if (prev[k] > prev[s]) s = k;
+  const path = new Uint8Array(n); path[n - 1] = s;
+  for (let i = n - 1; i > 0; i--){ s = back[i - 1][s]; path[i - 1] = s; }
+  let segs = [];
+  for (let i = 0; i < n; i++){
+    const c = path[i] === 24 ? 'N' : CHORDS[path[i]].name, t = t0 + i * hop;
+    const last = segs[segs.length - 1];
+    if (last && last.c === c) last.e = t + hop; else segs.push({s: i ? t : 0, e: t + hop, c});
+  }
+  const out = [];
+  for (const g of segs){
+    const last = out[out.length - 1];
+    if (last && (g.e - g.s < 0.45 || last.c === g.c)) last.e = g.e; else out.push({...g});
+  }
+  return {segs: out, key};
+}
+async function detectFile(f){
+  const pr = $('#prog'), bar = pr.firstElementChild; pr.hidden = false; bar.style.width = '2%';
+  $('#panel').hidden = false; setChords('auto', true); $('#chordMsg').textContent = 'Working out the chords…';
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC();
+    const buf = await ctx.decodeAudioData(await f.arrayBuffer()); if (ctx.close) ctx.close();
+    const SR = 22050, off = new OfflineAudioContext(1, Math.ceil(buf.duration * SR), SR), src = off.createBufferSource();
+    src.buffer = buf; src.connect(off.destination); src.start();
+    const x = (await off.startRendering()).getChannelData(0);
+    const N = 8192, H = 2048, fft = makeFFT(N), bm = makeBinMap(N, SR), win = new Float32Array(N);
+    for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+    const re = new Float64Array(N), im = new Float64Array(N), mag = new Float32Array(N / 2), frames = [];
+    const total = Math.max(1, Math.floor((x.length - N) / H) + 1);
+    for (let fi = 0, p0 = 0; p0 + N <= x.length; fi++, p0 += H){
+      for (let i = 0; i < N; i++){ re[i] = x[p0 + i] * win[i]; im[i] = 0; }
+      fft(re, im);
+      for (let k = 0; k < N / 2; k++) mag[k] = Math.hypot(re[k], im[k]);
+      frames.push(chromaOf(mag, bm));
+      if (fi % 150 === 0){ bar.style.width = (5 + 90 * fi / total).toFixed(0) + '%'; await new Promise(r => setTimeout(r)); }
+    }
+    const res = decodeFrames(frames, H / SR, N / 2 / SR);
+    st.segs = res.segs; st.keyName = res.key ? res.key.name : '';
+    bar.style.width = '100%';
+    if (!(st.mode === 'sheet' && st.sheetText.trim())) setChords('auto'); else { save(); $('#chordMsg').textContent = 'Chords detected. Tap "Detect from audio" to use them instead of your pasted sheet.'; }
+    msg('Chords ready. Press play.');
+  } catch (e){
+    console.error(e); $('#chordMsg').textContent = "Couldn't read that audio file. Try an MP3, M4A or WAV.";
+  }
+  setTimeout(() => pr.hidden = true, 800);
+}
+function applySegs(){
+  const L = st.lines; let n = 0;
+  L.forEach((ln, i) => {
+    ln.chs = [];
+    const a = ln.t - st.off, b = (i + 1 < L.length ? L[i + 1].t : st.dur + st.off) - st.off;
+    const hit = st.segs.filter(g => g.c !== 'N' && g.e > a + 0.15 && g.s < b - 0.15);
+    if (!hit.length) return;
+    const w = starts(ln.text), nW = w.length, sing = nW ? Math.min(b - a, Math.max(1.5, nW * 0.45)) : b - a;
+    let lastPos = -1;
+    for (const g of hit){
+      const last = ln.chs[ln.chs.length - 1];
+      if (last && last.name === g.c) continue;
+      const fr = (Math.max(a, g.s) - a) / sing;
+      const pos = !nW ? 0 : fr >= 1 ? ln.text.length : w[Math.min(nW - 1, Math.floor(fr * nW))];
+      if (nW && pos === lastPos) last.name = g.c; else ln.chs.push({pos, name: g.c});
+      lastPos = pos;
+    }
+    ln.chs = ln.chs.filter((c, k, arr) => !k || c.name !== arr[k - 1].name).slice(0, 6);
+    if (ln.text) n++;
+  });
+  return n;
+}
+/* live listening: microphone or a captured browser tab */
+let live = null;
+async function listen(kind){
+  try {
+    const ac = {echoCancellation: false, noiseSuppression: false, autoGainControl: false};
+    const stream = kind === 'mic' ? await navigator.mediaDevices.getUserMedia({audio: ac}) : await navigator.mediaDevices.getDisplayMedia({video: true, audio: ac});
+    if (!stream.getAudioTracks().length){ stream.getTracks().forEach(t => t.stop()); $('#chordMsg').textContent = 'No sound was shared. Pick the tab again and turn on "Share tab audio".'; return; }
+    stream.getVideoTracks().forEach(t => t.stop());
+    const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), an = ctx.createAnalyser();
+    an.fftSize = 16384; an.smoothingTimeConstant = 0; ctx.createMediaStreamSource(stream).connect(an);
+    live = {stream, ctx, an, bm: makeBinMap(16384, ctx.sampleRate), db: new Float32Array(8192), mag: new Float32Array(8192),
+      c: new Float32Array(12), b: new Float32Array(12), tot: new Float32Array(12), cur: 'N', cand: '', n: 0, sc: new Float32Array(24), ticks: 0, key: null};
+    live.timer = setInterval(liveTick, 100);
+    stream.getAudioTracks()[0].addEventListener('ended', stopListen);
+    st.listening = kind; setChords('auto', true);
+    $(kind === 'mic' ? '#micBtn' : '#tabBtn').textContent = 'Stop listening';
+    $('#live').hidden = false; $('#live').textContent = '…';
+    $('#chordMsg').textContent = st.playing ? 'Listening. Chords are being written onto the lines.' : 'Listening. Press play here when the song starts so chords land on the right lines.';
+  } catch (e){
+    $('#chordMsg').textContent = kind === 'mic' ? 'Microphone access was blocked. Allow it in the browser and try again.' : 'Tab capture was cancelled or is not supported in this browser.';
+  }
+}
+function stopListen(){
+  if (!live) return;
+  clearInterval(live.timer); live.stream.getTracks().forEach(t => t.stop()); if (live.ctx.close) live.ctx.close(); live = null;
+  st.listening = false; $('#micBtn').textContent = 'Listen with microphone'; $('#tabBtn').textContent = 'Capture a browser tab';
+  $('#live').hidden = true; save();
+}
+function liveTick(){
+  const L = live; L.an.getFloatFrequencyData(L.db);
+  for (let k = 0; k < L.mag.length; k++) L.mag[k] = Math.pow(10, L.db[k] / 20);
+  const f = chromaOf(L.mag, L.bm), A = 0.3;
+  let sum = 0; for (let p = 0; p < 12; p++){ L.c[p] += A * (f.c[p] - L.c[p]); L.b[p] += A * (f.b[p] - L.b[p]); L.tot[p] += f.c[p]; sum += f.c[p]; }
+  if (++L.ticks % 50 === 0) L.key = keyOf(L.tot);
+  let best = 'N';
+  if (sum > 1e-4 && f.e > 1e-9){
+    scoreAll(L.c, L.b, L.key && L.ticks > 100 ? L.key.dia : null, L.sc);
+    let bi = 0; for (let s = 1; s < 24; s++) if (L.sc[s] > L.sc[bi]) bi = s;
+    if (L.sc[bi] > 0.35) best = CHORDS[bi].name;
+  }
+  if (best === L.cur){ L.n = 0; return; }
+  if (best === L.cand) L.n++; else { L.cand = best; L.n = 1; }
+  if (L.n < 3) return;
+  L.cur = best; L.n = 0;
+  $('#live').textContent = best === 'N' ? '—' : trans(best);
+  if (!st.playing) return;
+  const t = Math.max(0, now() - 0.45);
+  st.segs = st.segs.filter(g => g.s < t - 0.05);
+  const last = st.segs[st.segs.length - 1]; if (last) last.e = t;
+  st.segs.push({s: t, e: t + 600, c: best});
+  if (L.key) st.keyName = L.key.name;
+  if (st.mode !== 'auto') st.mode = 'auto';
+  applySegs(); const a = st.active; $('#sheet').innerHTML = st.lines.map(lineHTML).join(''); st.active = -1; tick(true, true);
+  save();
 }
 
 /* ---------- lyrics ---------- */
@@ -261,7 +494,7 @@ function spreadPlain(text, dur){
 }
 
 function lineHTML(ln, i){
-  if (!ln.text) return `<div class="ln gap" data-i="${i}">· · ·</div>`;
+  if (!ln.text) return `<div class="ln gap" data-i="${i}">${ln.chs && ln.chs.length ? `<span class="seg"><b class="ch">${esc(ln.chs.map(c => trans(c.name)).join(' '))}</b>· · ·</span>` : '· · ·'}</div>`;
   const chs = (ln.chs || []).slice().sort((a, b) => a.pos - b.pos);
   if (!chs.length) return `<div class="ln" data-i="${i}">${esc(ln.text)}</div>`;
   const cuts = [];
@@ -284,17 +517,20 @@ function loadTrack(tr, saved){
   st.synced = !!tr.syncedLyrics;
   st.lines = tr.syncedLyrics ? parseLRC(tr.syncedLyrics) : tr.plainLyrics ? spreadPlain(tr.plainLyrics, st.dur) : [];
   if (!st.dur && st.lines.length) st.dur = st.lines[st.lines.length - 1].t + 8;
+  if (st.lines.length && st.lines[0].t > 3) st.lines.unshift({t: 0, text: '', chs: []});
+  stopListen();
   $('#tname').innerHTML = esc(tr.trackName) + `<span>${esc(tr.artistName)}${tr.albumName ? ' · ' + esc(tr.albumName) : ''}</span>`;
   $('#tsync').textContent = tr.instrumental ? 'Instrumental' : st.synced ? 'Synced lyrics' : 'Approximate timing';
   $('#ugLink').href = 'https://www.ultimate-guitar.com/search.php?search_type=title&value=' + encodeURIComponent(tr.trackName + ' ' + tr.artistName);
   $('#seek').max = st.dur;
   const s = saved || store.get('sa:' + tr.id) || {};
   st.sheetText = s.sheet || ''; st.key = s.key || 'G'; st.tr = s.tr || 0; st.off = s.off || 0;
+  st.segs = (s.segs || []).map(a => ({s: a[0], e: a[1], c: a[2]})); st.keyName = s.keyName || '';
   $('#sheetIn').value = st.sheetText; $('#keySel').value = st.key;
   $('#trOut').textContent = (st.tr > 0 ? '+' : '') + st.tr; $('#offOut').textContent = st.off.toFixed(1) + 's';
-  setChords(s.mode || 'sheet', true);
-  $('#chordMsg').textContent = st.sheetText ? '' : 'Paste a chord sheet to put chords over the lyrics.';
-  if (!st.sheetText && !saved) $('#panel').hidden = false;
+  setChords(s.mode || 'auto', true);
+  $('#chordMsg').textContent = st.segs.length || st.sheetText ? '' : 'Pick how to get the chords for this song.';
+  if (!st.sheetText && !st.segs.length && !saved) $('#panel').hidden = false;
   window.scrollTo(0, 0);
 }
 
@@ -325,6 +561,7 @@ function play(){
   if (st.audio){ st.audio.play().catch(() => msg('Tap play again to start the audio.', true)); }
   else { st.startAt = performance.now(); st.playing = true; }
   st.playing = true; ico(true); $('#play').setAttribute('aria-label', 'Pause'); st.holdScroll = 0;
+  if (st.listening) $('#chordMsg').textContent = 'Listening. Chords are being written onto the lines.';
 }
 function stop(){
   if (st.audio) st.audio.pause(); else st.base = now();
@@ -364,7 +601,7 @@ $('#fwd').onclick = () => seek(now() + 5);
 $('#seek').addEventListener('input', e => { st.dragging = true; seek(+e.target.value); });
 $('#seek').addEventListener('change', () => st.dragging = false);
 $('#sheet').onclick = e => { const l = e.target.closest('.ln'); if (!l) return; seek(st.lines[+l.dataset.i].t - st.off + 0.01); if (!st.playing) play(); };
-const setOff = d => { st.off = Math.round((st.off + d) * 10) / 10; $('#offOut').textContent = st.off.toFixed(1) + 's'; tick(true); if (st.id != null) store.set('sa:' + st.id, {mode: st.mode, sheet: st.sheetText, key: st.key, tr: st.tr, off: st.off}); };
+const setOff = d => { st.off = Math.round((st.off + d) * 10) / 10; $('#offOut').textContent = st.off.toFixed(1) + 's'; if (st.mode === 'auto') setChords('auto', true); else { save(); tick(true); } };
 $('#offUp').onclick = () => setOff(0.5); $('#offDn').onclick = () => setOff(-0.5);
 const setTr = d => { st.tr = ((st.tr + d + 17) % 12) - 5; $('#trOut').textContent = (st.tr > 0 ? '+' : '') + st.tr; setChords(st.mode, true); };
 $('#trUp').onclick = () => setTr(1); $('#trDn').onclick = () => setTr(-1);
@@ -374,15 +611,22 @@ $('#applySheet').onclick = () => { st.sheetText = $('#sheetIn').value; setChords
 $('#keySel').innerHTML = NOTES.map(n => `<option>${n}</option>`).join('');
 $('#keySel').onchange = e => { st.key = e.target.value; };
 $('#applyGen').onclick = () => { st.key = $('#keySel').value; setChords('generic'); };
-$('#audioIn').onchange = e => {
-  const f = e.target.files[0]; if (!f) return; stop();
+function useAudioFile(f){
+  if (!f) return; stop();
   if (st.audio) URL.revokeObjectURL(st.audio.src);
   st.audio = new Audio(URL.createObjectURL(f));
   st.audio.addEventListener('loadedmetadata', () => { if (st.audio.duration && isFinite(st.audio.duration)){ st.dur = st.audio.duration; $('#seek').max = st.dur; } tick(true); });
   st.audio.addEventListener('ended', stop);
   st.audio.addEventListener('timeupdate', () => { if (!st.playing) tick(false); });
-  msg('Audio loaded: ' + f.name + '. Lyrics now follow the file.');
-};
+  msg('Audio loaded: ' + f.name + '. Working out the chords…');
+  detectFile(f);
+}
+$('#audioIn').onchange = e => { useAudioFile(e.target.files[0]); e.target.value = ''; };
+$('#audioIn2').onchange = e => { useAudioFile(e.target.files[0]); e.target.value = ''; };
+$('#micBtn').onclick = () => st.listening ? stopListen() : listen('mic');
+$('#tabBtn').onclick = () => st.listening ? stopListen() : listen('tab');
+if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) $('#tabBtn').hidden = true;
+$('#clearAuto').onclick = () => { st.segs = []; st.keyName = ''; setChords('auto'); };
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   if (e.code === 'Space'){ e.preventDefault(); st.playing ? stop() : play(); }
