@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strum Along</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&family=Roboto+Mono:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a practice tool on a music stand, calm until the line you're singing.
+   IDEA: a chord chart that turns its own pages with the song.
+   PICTURE: the lyric sheet itself, chords riding above each word, live line large.
+   COLOUR and TYPE: rosewood header with fret lines, white page, guitar-pick red chords; Figtree + Roboto Mono.
+   LAYOUT: search on top, track bar, scrolling sheet, transport docked at the bottom. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#141113);--ink:light-dark(#1c1a1d,#f1ece8);--mute:light-dark(#6f6a70,#a49c9f);
+  --line:light-dark(#e7e2df,#2c2729);--card:light-dark(#f6f3f1,#1d191b);
+  --wood:#3a1f1a;--wood2:#4b2a22;--pick:light-dark(#d2322a,#ff6b5c);--pickbg:light-dark(#fde9e6,#3a1c1a);
+  --fret:#c9b9a2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:190px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pick);outline-offset:2px}
+header{background:var(--wood);color:#f6eee6;position:relative;overflow:hidden;
+  background-image:repeating-linear-gradient(90deg,transparent 0 118px,var(--fret) 118px 121px),linear-gradient(180deg,var(--wood2),var(--wood))}
+header::after{content:"";position:absolute;inset:auto 0 0 0;height:6px;
+  background:repeating-linear-gradient(180deg,#e9dccb 0 1px,transparent 1px 3px);opacity:.35}
+.wrap{max-width:900px;margin:0 auto;padding:0 max(4vw,16px)}
+.top{padding-top:22px;padding-bottom:26px;position:relative}
+h1{font-size:clamp(30px,6vw,44px);line-height:1.05;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
+.sub{margin:0 0 16px;color:#e3d4c6;font-size:16px}
+form.search{display:flex;gap:8px}
+form.search input{flex:1;height:48px;border-radius:10px;border:0;padding:0 14px;font-size:16px;background:#fff;color:#1c1a1d}
+.btn{height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.primary{background:var(--pick);border-color:var(--pick);color:#fff}
+form.search .btn{height:48px}
+.status{color:var(--mute);font-size:15px;margin:14px 0 0}
+.status.err{color:var(--pick)}
+#results{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+#results button{width:100%;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;min-height:44px}
+#results b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#results small{color:var(--mute);grid-column:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+#results .tag{grid-row:1/3;grid-column:2;align-self:center;font-size:13px;color:var(--mute);text-align:right;white-space:nowrap}
+.tag.ok{color:var(--pick);font-weight:700}
+.track{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:18px 0 8px;border-bottom:1px solid var(--line)}
+.track h2{font-size:24px;line-height:1.15;margin:0;flex:1 1 260px}
+.track h2 span{display:block;font-size:16px;font-weight:500;color:var(--mute)}
+.pill{font-size:13px;padding:3px 10px;border-radius:99px;background:var(--pickbg);color:var(--pick);font-weight:600;white-space:nowrap}
+.panel{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:16px;margin:14px 0}
+.panel[hidden]{display:none}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{height:40px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--bg);font-size:15px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+textarea{width:100%;min-height:190px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:10px;font:14px/1.45 "Roboto Mono",ui-monospace,monospace;white-space:pre;overflow:auto}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+.hint a{color:var(--pick)}
+select{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+#sheet{padding:8px 0 45vh}
+.ln{padding:10px 12px;margin:2px 0;border-radius:10px;font-size:20px;line-height:1.3;color:var(--mute);cursor:pointer;transition:color .25s,background .25s;position:relative;overflow-wrap:anywhere}
+.ln:hover{background:var(--card)}
+.ln.on{color:var(--ink);background:var(--card);font-size:24px;font-weight:600}
+.ln.on::after{content:"";position:absolute;left:12px;bottom:4px;height:3px;border-radius:3px;width:calc((100% - 24px) * var(--p,0));background:var(--pick);opacity:.55}
+.ln.past{opacity:.55}
+.seg{display:inline-block;vertical-align:bottom;white-space:pre-wrap}
+.ch{display:block;font:700 .72em/1.25 "Roboto Mono",ui-monospace,monospace;color:var(--pick);padding-right:.45em;white-space:nowrap;min-height:1.25em}
+.ln.on .ch{font-size:.75em}
+.gap{font-size:18px;letter-spacing:.3em}
+.empty{padding:40px 0;color:var(--mute);text-align:center}
+.dock{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+.dock .wrap{display:grid;gap:8px}
+.bar{display:flex;align-items:center;gap:10px}
+.bar input[type=range]{flex:1;accent-color:var(--pick);height:28px}
+.time{font:600 14px "Roboto Mono",monospace;white-space:nowrap;color:var(--mute);min-width:96px;text-align:right}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.grp{display:flex;gap:6px;align-items:center}
+.ib{width:44px;height:44px;border-radius:99px;border:1px solid var(--line);background:var(--card);display:inline-grid;place-items:center;font-weight:700;font-size:14px}
+.ib svg{width:20px;height:20px;fill:currentColor}
+#play{width:56px;height:56px;background:var(--pick);border-color:var(--pick);color:#fff}
+#play svg{width:24px;height:24px}
+.knob{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--mute)}
+.knob output{font:700 14px "Roboto Mono",monospace;color:var(--ink);min-width:52px;text-align:center;white-space:nowrap}
+.knob .ib{width:40px;height:40px;font-size:18px}
+.foot{font-size:13px;color:var(--mute);padding:20px 0 0}
+@media(max-width:600px){.ln{font-size:18px}.ln.on{font-size:21px}.time{min-width:0}}
+@media(prefers-reduced-motion:reduce){.ln{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <h1>Strum Along</h1>
+  <p class="sub">Type a song, get time-synced lyrics with guitar chords above each line.</p>
+  <form class="search" id="sf"><input id="q" type="search" placeholder="Song title, artist" autocomplete="off" aria-label="Song name"><button class="btn primary" type="submit">Search</button></form>
+</div></header>
+
+<main class="wrap">
+  <p class="status" id="msg" role="status"></p>
+  <ul id="results"></ul>
+
+  <section class="track" id="trk">
+    <h2 id="tname"></h2>
+    <span class="pill" id="tsync"></span>
+    <button class="btn" id="chordBtn" type="button">Chords</button>
+  </section>
+
+  <section class="panel" id="panel" hidden>
+    <div class="tabs" role="group" aria-label="Chord source">
+      <button type="button" data-m="sheet" aria-pressed="true">Paste chord sheet</button>
+      <button type="button" data-m="generic" aria-pressed="false">Generic progression</button>
+      <button type="button" data-m="none" aria-pressed="false">No chords</button>
+    </div>
+    <div id="pSheet">
+      <textarea id="sheetIn" spellcheck="false" aria-label="Chord sheet" placeholder="G            D&#10;Words of the first line&#10;Em           C&#10;Words of the next line&#10;&#10;or ChordPro: [G]Words of the [D]first line"></textarea>
+      <div class="row"><button class="btn primary" type="button" id="applySheet">Line up chords</button><a class="btn" id="ugLink" target="_blank" rel="noopener">Find chords online</a></div>
+      <p class="hint">Copy a chord sheet from any chords site (chords above lyrics, or [G]inline ChordPro) and paste it here. Section labels and tabs are ignored; each sheet line is matched to the closest synced lyric line, repeats included.</p>
+    </div>
+    <div id="pGeneric" hidden>
+      <div class="row"><label for="keySel">Key</label><select id="keySel"></select><button class="btn primary" type="button" id="applyGen">Apply I–V–vi–IV</button></div>
+      <p class="hint">A practice pattern in the key you pick, two chords per line. It is not the song's real progression.</p>
+    </div>
+    <p class="hint" id="chordMsg"></p>
+  </section>
+
+  <section id="sheet" aria-live="off"></section>
+  <p class="foot">Lyrics and timings come from <a href="https://lrclib.net" target="_blank" rel="noopener" style="color:inherit">LRCLIB</a>, a free community database. No free service offers chords, so they come from the sheet you paste. Play the song in another app and press play here at the same moment, tap any line to jump to it, or load the audio file for exact sync.</p>
+</main>
+
+<div class="dock"><div class="wrap">
+  <div class="bar"><input type="range" id="seek" min="0" max="100" step="0.1" value="0" aria-label="Position"><span class="time" id="time">0:00 / 0:00</span></div>
+  <div class="ctrls">
+    <div class="grp">
+      <button class="ib" id="back" type="button" aria-label="Back 5 seconds">−5</button>
+      <button class="ib" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" id="playIco"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+      <button class="ib" id="fwd" type="button" aria-label="Forward 5 seconds">+5</button>
+    </div>
+    <div class="knob"><span>Timing</span><button class="ib" type="button" id="offDn" aria-label="Lyrics later">−</button><output id="offOut">0.0s</output><button class="ib" type="button" id="offUp" aria-label="Lyrics earlier">+</button></div>
+    <div class="knob"><span>Transpose</span><button class="ib" type="button" id="trDn" aria-label="Transpose down">−</button><output id="trOut">0</output><button class="ib" type="button" id="trUp" aria-label="Transpose up">+</button></div>
+    <label class="btn" title="Sync to a local audio file of this song"><input type="file" id="audioIn" accept="audio/*" hidden>Audio file</label>
+  </div>
+</div></div>
+
+<script>
+{
+const API = 'https://lrclib.net/api';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+
+const st = { id:null, dur:0, lines:[], synced:false, mode:'none', sheetText:'', key:'G', tr:0, off:0,
+  playing:false, base:0, startAt:0, active:-1, holdScroll:0, audio:null, dragging:false };
+
+/* ---------- chords ---------- */
+const NOTES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const IDX = {C:0,'B#':0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,Fb:4,F:5,'E#':5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11,Cb:11};
+const CH = /^\(?[A-G][#b]?(?:maj|min|m|M|dim|aug|sus|add|°|ø|\+|-)?\d*(?:(?:maj|sus|add|b|#|\+|-)?\d+)*(?:\/[A-G][#b]?)?\)?$/;
+const IGN = /^(\||\|\||x\d+|\(x\d+\)|-+|\.+|N\.?C\.?|%|\/|\*)$/i;
+const SEC = /^\s*[\[(]?\s*(intro|verse|chorus|pre[- ]?chorus|bridge|outro|interlude|solo|instrumental|refrain|hook|tag|coda|ending|break|riff)\b[^\]\)]*[\])]?\s*:?\s*$/i;
+const TAB = /^\s*[eBGDAE]\s*\||-{5,}/;
+const shift = r => r in IDX ? NOTES[(IDX[r] + st.tr + 120) % 12] : r;
+const trans = n => !st.tr ? n : n.replace(/^[A-G][#b]?/, shift).replace(/\/([A-G][#b]?)$/, (m, r) => '/' + shift(r));
+const isChordLine = l => { let n = 0; for (const t of l.trim().split(/\s+/)) { if (!t) continue; if (IGN.test(t)) continue; if (CH.test(t)) n++; else return false; } return n > 0; };
+
+function parseSheet(text){
+  const L = text.replace(/\t/g, '    ').split(/\r?\n/), out = [];
+  for (let i = 0; i < L.length; i++){
+    const line = L[i];
+    if (!line.trim() || /^\s*\{.*\}\s*$/.test(line) || TAB.test(line) || SEC.test(line)) continue;
+    if (/\[[^\]]+\]/.test(line) && !isChordLine(line)){
+      const chs = []; let txt = '', ok = true;
+      line.replace(/\[([^\]]*)\]|([^\[]+)/g, (m, c, t) => { if (c !== undefined){ if (CH.test(c.trim())) chs.push({pos: txt.length, name: c.trim()}); else ok = false; } else txt += t; return m; });
+      if (ok && chs.length){ const lead = txt.length - txt.trimStart().length; out.push({text: txt.trim(), chs: chs.map(c => ({pos: Math.max(0, c.pos - lead), name: c.name}))}); continue; }
+      if (!txt.trim()) continue;
+    }
+    if (isChordLine(line)){
+      const chs = [...line.matchAll(/\S+/g)].filter(m => CH.test(m[0])).map(m => ({pos: m.index, name: m[0].replace(/[()]/g, '')}));
+      const nx = L[i + 1];
+      if (nx !== undefined && nx.trim() && !isChordLine(nx) && !SEC.test(nx) && !TAB.test(nx) && !/\[[A-G][^\]]*\]/.test(nx)){
+        const lead = nx.length - nx.trimStart().length;
+        out.push({text: nx.trim(), chs: chs.map(c => ({pos: Math.max(0, c.pos - lead), name: c.name}))}); i++;
+      } else out.push({text: '', chs});
+      continue;
+    }
+    out.push({text: line.trim(), chs: []});
+  }
+  return out;
+}
+const norm = s => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+function dice(a, b){
+  a = a.replace(/ /g, ''); b = b.replace(/ /g, '');
+  if (a === b) return 1; if (a.length < 2 || b.length < 2) return 0;
+  const m = new Map(); for (let i = 0; i < a.length - 1; i++){ const g = a.substr(i, 2); m.set(g, (m.get(g) || 0) + 1); }
+  let hit = 0; for (let i = 0; i < b.length - 1; i++){ const g = b.substr(i, 2), c = m.get(g); if (c){ hit++; m.set(g, c - 1); } }
+  return 2 * hit / (a.length + b.length - 2);
+}
+const starts = s => [...s.matchAll(/\S+/g)].map(m => m.index);
+function mapChords(src, t){
+  const sw = starts(src.text), tw = starts(t);
+  if (!tw.length) return [];
+  return src.chs.map(c => {
+    if (c.pos >= src.text.length) return {pos: t.length, name: c.name};
+    let k = 0; sw.forEach((p, w) => { if (p <= c.pos) k = w; });
+    const kk = sw.length === tw.length ? k : Math.min(tw.length - 1, Math.round(k * tw.length / Math.max(1, sw.length)));
+    return {pos: tw[kk], name: c.name};
+  });
+}
+function alignSheet(){
+  const sheet = parseSheet(st.sheetText).map(s => ({...s, key: norm(s.text)})).filter(s => s.key && s.chs.length);
+  let p = 0, hit = 0, total = 0;
+  for (const ln of st.lines){
+    ln.chs = []; const k = norm(ln.text); if (!k) continue; total++;
+    let best = -1, bs = 0;
+    for (let j = p; j < Math.min(sheet.length, p + 14); j++){ const s = dice(k, sheet[j].key); if (s > bs){ bs = s; best = j; } }
+    if (bs < 0.55){ let gb = -1, gs = 0; sheet.forEach((s, j) => { const d = dice(k, s.key); if (d > gs){ gs = d; gb = j; } }); if (gs >= 0.6){ best = gb; bs = gs; } }
+    if (best >= 0 && bs >= 0.55){ ln.chs = mapChords(sheet[best], ln.text); p = best + 1; hit++; }
+  }
+  return {hit, total, parsed: sheet.length};
+}
+function applyGeneric(){
+  const r = IDX[st.key], P = [NOTES[r], NOTES[(r + 7) % 12], NOTES[(r + 9) % 12] + 'm', NOTES[(r + 5) % 12]];
+  let n = 0;
+  for (const ln of st.lines){
+    ln.chs = []; if (!norm(ln.text)) continue;
+    const w = starts(ln.text), mid = w[Math.floor(w.length / 2)] || 0;
+    ln.chs.push({pos: 0, name: P[(2 * n) % 4]}); if (mid > 0) ln.chs.push({pos: mid, name: P[(2 * n + 1) % 4]}); n++;
+  }
+}
+function setChords(mode, quiet){
+  st.mode = mode;
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  $('#pSheet').hidden = mode !== 'sheet'; $('#pGeneric').hidden = mode !== 'generic';
+  let msg = '';
+  if (mode === 'sheet' && st.sheetText.trim()){ const r = alignSheet(); msg = r.parsed ? `Chords matched to ${r.hit} of ${r.total} lyric lines.` : 'No chords found in that text. Check it has chord names like G, Am, D/F#.'; }
+  else if (mode === 'generic'){ applyGeneric(); msg = `Generic I–V–vi–IV in ${st.key}. Not the song's real chords.`; }
+  else st.lines.forEach(l => l.chs = []);
+  if (!quiet) $('#chordMsg').textContent = msg;
+  if (st.id != null) store.set('sa:' + st.id, {mode, sheet: st.sheetText, key: st.key, tr: st.tr, off: st.off});
+  render();
+}
+
+/* ---------- lyrics ---------- */
+function parseLRC(text){
+  const out = []; let off = 0;
+  for (const raw of text.split(/\r?\n/)){
+    const mo = raw.match(/^\[offset:\s*([+-]?\d+)\]/i); if (mo){ off = +mo[1] / 1000; continue; }
+    const tags = [...raw.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)]; if (!tags.length) continue;
+    const txt = raw.replace(/\[\d+:\d+(?:\.\d+)?\]/g, '').trim();
+    for (const m of tags) out.push({t: Math.max(0, +m[1] * 60 + +m[2] - off), text: txt, chs: []});
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+function spreadPlain(text, dur){
+  const ls = text.split(/\r?\n/).map(s => s.trim());
+  while (ls.length && !ls[ls.length - 1]) ls.pop();
+  const w = ls.map(s => s ? 1 : 0.5), sum = w.reduce((a, b) => a + b, 0) || 1;
+  const d = dur > 20 ? dur : ls.length * 4, start = Math.min(12, d * 0.06), span = d - start - 6;
+  let acc = start; return ls.map((s, i) => { const l = {t: acc, text: s, chs: []}; acc += span * w[i] / sum; return l; });
+}
+
+function lineHTML(ln, i){
+  if (!ln.text) return `<div class="ln gap" data-i="${i}">· · ·</div>`;
+  const chs = (ln.chs || []).slice().sort((a, b) => a.pos - b.pos);
+  if (!chs.length) return `<div class="ln" data-i="${i}">${esc(ln.text)}</div>`;
+  const cuts = [];
+  for (const c of chs){ const last = cuts[cuts.length - 1]; if (last && last.pos === c.pos) last.n.push(c.name); else cuts.push({pos: c.pos, n: [c.name]}); }
+  if (cuts[0].pos > 0) cuts.unshift({pos: 0, n: []});
+  return `<div class="ln" data-i="${i}">` + cuts.map((c, j) => {
+    const end = j + 1 < cuts.length ? cuts[j + 1].pos : ln.text.length, txt = ln.text.slice(c.pos, end);
+    return `<span class="seg"><b class="ch">${c.n.length ? esc(c.n.map(trans).join(' ')) : '&nbsp;'}</b>${txt ? esc(txt) : '&nbsp;'}</span>`;
+  }).join('') + '</div>';
+}
+function render(){
+  $('#sheet').innerHTML = st.lines.length ? st.lines.map(lineHTML).join('') : '<p class="empty">No lyrics for this track.</p>';
+  st.active = -1; tick(true, true);
+}
+
+function loadTrack(tr, saved){
+  stop(); st.base = 0;
+  if (st.audio){ st.audio.pause(); URL.revokeObjectURL(st.audio.src); st.audio = null; }
+  st.id = tr.id; st.dur = tr.duration || 0;
+  st.synced = !!tr.syncedLyrics;
+  st.lines = tr.syncedLyrics ? parseLRC(tr.syncedLyrics) : tr.plainLyrics ? spreadPlain(tr.plainLyrics, st.dur) : [];
+  if (!st.dur && st.lines.length) st.dur = st.lines[st.lines.length - 1].t + 8;
+  $('#tname').innerHTML = esc(tr.trackName) + `<span>${esc(tr.artistName)}${tr.albumName ? ' · ' + esc(tr.albumName) : ''}</span>`;
+  $('#tsync').textContent = tr.instrumental ? 'Instrumental' : st.synced ? 'Synced lyrics' : 'Approximate timing';
+  $('#ugLink').href = 'https://www.ultimate-guitar.com/search.php?search_type=title&value=' + encodeURIComponent(tr.trackName + ' ' + tr.artistName);
+  $('#seek').max = st.dur;
+  const s = saved || store.get('sa:' + tr.id) || {};
+  st.sheetText = s.sheet || ''; st.key = s.key || 'G'; st.tr = s.tr || 0; st.off = s.off || 0;
+  $('#sheetIn').value = st.sheetText; $('#keySel').value = st.key;
+  $('#trOut').textContent = (st.tr > 0 ? '+' : '') + st.tr; $('#offOut').textContent = st.off.toFixed(1) + 's';
+  setChords(s.mode || 'sheet', true);
+  $('#chordMsg').textContent = st.sheetText ? '' : 'Paste a chord sheet to put chords over the lyrics.';
+  if (!st.sheetText && !saved) $('#panel').hidden = false;
+  window.scrollTo(0, 0);
+}
+
+/* ---------- search ---------- */
+const msg = (t, err) => { const m = $('#msg'); m.textContent = t; m.classList.toggle('err', !!err); };
+async function search(q){
+  msg('Searching…'); $('#results').innerHTML = '';
+  try {
+    const r = await fetch(API + '/search?q=' + encodeURIComponent(q));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = (await r.json()).sort((a, b) => (!!b.syncedLyrics) - (!!a.syncedLyrics)).slice(0, 12);
+    if (!data.length){ msg('No matches. Try the title plus the artist.'); return; }
+    msg(`${data.length} result${data.length > 1 ? 's' : ''}. Pick the right version.`);
+    $('#results').innerHTML = data.map((d, i) => `<li><button type="button" data-k="${i}"><b>${esc(d.trackName)}</b><small>${esc(d.artistName)}${d.albumName ? ' · ' + esc(d.albumName) : ''}</small><span class="tag ${d.syncedLyrics ? 'ok' : ''}">${d.instrumental ? 'Instrumental' : d.syncedLyrics ? 'Synced' : 'Plain'}<br>${fmt(d.duration)}</span></button></li>`).join('');
+    $('#results').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; loadTrack(data[+b.dataset.k]); $('#results').innerHTML = ''; msg(''); };
+  } catch (e){
+    msg("Couldn't reach the lyrics service. Check your connection, and open this file in a normal browser (Chrome, Safari, Edge) rather than a file previewer.", true);
+  }
+}
+$('#sf').addEventListener('submit', e => { e.preventDefault(); const q = $('#q').value.trim(); if (q) search(q); });
+
+/* ---------- clock ---------- */
+const now = () => st.audio ? st.audio.currentTime : st.playing ? st.base + (performance.now() - st.startAt) / 1000 : st.base;
+const ico = p => $('#playIco').innerHTML = p ? '<path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/>' : '<path d="M7 4.5v15l13-7.5z"/>';
+function play(){
+  if (!st.lines.length) return;
+  if (now() >= st.dur - 0.05) seek(0);
+  if (st.audio){ st.audio.play().catch(() => msg('Tap play again to start the audio.', true)); }
+  else { st.startAt = performance.now(); st.playing = true; }
+  st.playing = true; ico(true); $('#play').setAttribute('aria-label', 'Pause'); st.holdScroll = 0;
+}
+function stop(){
+  if (st.audio) st.audio.pause(); else st.base = now();
+  st.playing = false; ico(false); $('#play').setAttribute('aria-label', 'Play');
+}
+function seek(t){
+  t = Math.min(Math.max(0, t), st.dur || 0);
+  if (st.audio) st.audio.currentTime = t; else { st.base = t; st.startAt = performance.now(); }
+  st.holdScroll = 0; tick(true);
+}
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tick(force, noScroll){
+  const raw = now(), T = raw + st.off, L = st.lines;
+  if (!st.audio && st.playing && raw >= st.dur){ st.base = st.dur; stop(); }
+  $('#time').textContent = fmt(raw) + ' / ' + fmt(st.dur);
+  if (!st.dragging) $('#seek').value = raw;
+  let i = -1; for (let k = 0; k < L.length; k++){ if (L[k].t <= T) i = k; else break; }
+  const els = $('#sheet').children;
+  if (i !== st.active || force){
+    for (let k = 0; k < els.length; k++){ els[k].classList.toggle('on', k === i); els[k].classList.toggle('past', k < i); }
+    st.active = i;
+    const el = els[Math.max(i, 0)];
+    if (el && !noScroll && performance.now() > st.holdScroll){
+      const y = el.getBoundingClientRect().top + scrollY - innerHeight * 0.34;
+      window.scrollTo({top: Math.max(0, y), behavior: reduce || force ? 'auto' : 'smooth'});
+    }
+  }
+  if (i >= 0 && els[i]){ const nt = i + 1 < L.length ? L[i + 1].t : st.dur; els[i].style.setProperty('--p', Math.min(1, Math.max(0, (T - L[i].t) / Math.max(0.5, nt - L[i].t))).toFixed(3)); }
+}
+(function loop(){ if (st.playing) tick(false); requestAnimationFrame(loop); })();
+['wheel', 'touchmove'].forEach(ev => addEventListener(ev, () => { if (st.playing) st.holdScroll = performance.now() + 3500; }, {passive: true}));
+
+/* ---------- controls ---------- */
+$('#play').onclick = () => st.playing ? stop() : play();
+$('#back').onclick = () => seek(now() - 5);
+$('#fwd').onclick = () => seek(now() + 5);
+$('#seek').addEventListener('input', e => { st.dragging = true; seek(+e.target.value); });
+$('#seek').addEventListener('change', () => st.dragging = false);
+$('#sheet').onclick = e => { const l = e.target.closest('.ln'); if (!l) return; seek(st.lines[+l.dataset.i].t - st.off + 0.01); if (!st.playing) play(); };
+const setOff = d => { st.off = Math.round((st.off + d) * 10) / 10; $('#offOut').textContent = st.off.toFixed(1) + 's'; tick(true); if (st.id != null) store.set('sa:' + st.id, {mode: st.mode, sheet: st.sheetText, key: st.key, tr: st.tr, off: st.off}); };
+$('#offUp').onclick = () => setOff(0.5); $('#offDn').onclick = () => setOff(-0.5);
+const setTr = d => { st.tr = ((st.tr + d + 17) % 12) - 5; $('#trOut').textContent = (st.tr > 0 ? '+' : '') + st.tr; setChords(st.mode, true); };
+$('#trUp').onclick = () => setTr(1); $('#trDn').onclick = () => setTr(-1);
+$('#chordBtn').onclick = () => { $('#panel').hidden = !$('#panel').hidden; };
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setChords(b.dataset.m));
+$('#applySheet').onclick = () => { st.sheetText = $('#sheetIn').value; setChords('sheet'); };
+$('#keySel').innerHTML = NOTES.map(n => `<option>${n}</option>`).join('');
+$('#keySel').onchange = e => { st.key = e.target.value; };
+$('#applyGen').onclick = () => { st.key = $('#keySel').value; setChords('generic'); };
+$('#audioIn').onchange = e => {
+  const f = e.target.files[0]; if (!f) return; stop();
+  if (st.audio) URL.revokeObjectURL(st.audio.src);
+  st.audio = new Audio(URL.createObjectURL(f));
+  st.audio.addEventListener('loadedmetadata', () => { if (st.audio.duration && isFinite(st.audio.duration)){ st.dur = st.audio.duration; $('#seek').max = st.dur; } tick(true); });
+  st.audio.addEventListener('ended', stop);
+  st.audio.addEventListener('timeupdate', () => { if (!st.playing) tick(false); });
+  msg('Audio loaded: ' + f.name + '. Lyrics now follow the file.');
+};
+addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (e.code === 'Space'){ e.preventDefault(); st.playing ? stop() : play(); }
+  else if (e.key === 'ArrowLeft') seek(now() - 5);
+  else if (e.key === 'ArrowRight') seek(now() + 5);
+});
+
+/* ---------- demo: an original practice tune so the app opens ready to try ---------- */
+const DEMO_LRC = `[00:01.00]
+[00:03.00]Morning light across the kitchen floor
+[00:07.50]Coffee cooling by the open door
+[00:12.00]Every chord I know is in this tune
+[00:16.50]Play it slow, we'll finish it by noon
+[00:21.00]
+[00:23.00]Hold the G and let the D ring out
+[00:27.50]That is what the simple songs are about
+[00:32.00]Strum it once and strum it twice again
+[00:36.50]Morning light across the kitchen floor`;
+const DEMO_SHEET = `[Verse]
+G                    D
+Morning light across the kitchen floor
+Em                 C
+Coffee cooling by the open door
+G              D
+Every chord I know is in this tune
+Em               C        D
+Play it slow, we'll finish it by noon
+
+[Chorus]
+C            G        D
+Hold the G and let the D ring out
+C              G           D
+That is what the simple songs are about
+Em             C
+Strum it once and strum it twice again`;
+loadTrack({id: 'demo', trackName: 'Kitchen Floor (demo)', artistName: 'Original practice tune written for this app', duration: 42, syncedLyrics: DEMO_LRC}, {mode: 'sheet', sheet: DEMO_SHEET});
+msg('Demo loaded: press play to watch it scroll, or search for any song above.');
+}
+</script>
+</body>
+</html>
